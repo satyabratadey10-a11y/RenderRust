@@ -1,0 +1,13 @@
+/target
+android/build/
+android/.cxx/
+android/src/main/jniLibs/
+.gradle/
+build/
+*.aar
+*.so
+*.mp4
+*.yuv
+tools/
+__pycache__/
+.DS_Store

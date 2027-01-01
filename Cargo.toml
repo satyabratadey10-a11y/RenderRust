@@ -1,0 +1,27 @@
+[package]
+name = "render-rust"
+version = "0.1.0"
+edition = "2021"
+description = "RenderRust: High-speed pure-Rust GOP-parallel H.264 (AVC) to faststart MP4 video renderer for Android 13+ (API 33+)"
+license = "MIT"
+repository = "https://github.com/satyabratadey10-a11y/RenderRust"
+readme = "README.md"
+keywords = ["video", "mp4", "h264", "android", "encoder"]
+categories = ["multimedia::encoding", "multimedia::video"]
+
+[lib]
+name = "render_rust"
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[[bin]]
+name = "render-rust"
+path = "src/main.rs"
+
+[dependencies]
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = "symbols"

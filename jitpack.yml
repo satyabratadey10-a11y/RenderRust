@@ -1,0 +1,59 @@
+jdk:
+  - openjdk17
+
+env:
+  GROUP_ID: com.github.satyabratadey10-a11y
+  ARTIFACT_ID: RenderRust
+
+install:
+  - |
+    set -euo pipefail
+    RAW_VER="${VERSION:-0.1.0}"
+    CLEAN_VER="${RAW_VER#v}"
+    echo "Publishing ${GROUP_ID}:${ARTIFACT_ID}:${RAW_VER} (clean=${CLEAN_VER})"
+
+    # Fast path: use prebuilt AAR published by GitHub Actions on the matching release tag
+    AAR_URL="https://github.com/satyabratadey10-a11y/RenderRust/releases/download/${RAW_VER}/RenderRust.aar"
+    if curl -fsSL "$AAR_URL" -o /tmp/RenderRust.aar; then
+      echo "Downloaded prebuilt AAR from ${AAR_URL}"
+      mvn install:install-file \
+        -Dfile=/tmp/RenderRust.aar \
+        -DgroupId="${GROUP_ID}" \
+        -DartifactId="${ARTIFACT_ID}" \
+        -Dversion="${RAW_VER}" \
+        -Dpackaging=aar \
+        -DgeneratePom=true
+      # Also install under version without leading 'v' for compatibility
+      if [ "${CLEAN_VER}" != "${RAW_VER}" ]; then
+        mvn install:install-file \
+          -Dfile=/tmp/RenderRust.aar \
+          -DgroupId="${GROUP_ID}" \
+          -DartifactId="${ARTIFACT_ID}" \
+          -Dversion="${CLEAN_VER}" \
+          -Dpackaging=aar \
+          -DgeneratePom=true
+      fi
+      exit 0
+    fi
+
+    echo "No prebuilt release AAR found for ${RAW_VER}; building from source..."
+    # Install Rust + Android targets + cargo-ndk
+    curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh -s -- -y --default-toolchain stable
+    export PATH="$HOME/.cargo/bin:$PATH"
+    rustup target add aarch64-linux-android x86_64-linux-android
+    cargo install cargo-ndk --locked
+
+    # Ensure NDK 27 is available
+    SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-$HOME/android-sdk}}"
+    NDK_DIR="${SDK_ROOT}/ndk/27.2.12479018"
+    if [ ! -d "$NDK_DIR" ] && command -v sdkmanager >/dev/null 2>&1; then
+      yes | sdkmanager "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
+    fi
+    export ANDROID_NDK_HOME="$NDK_DIR"
+
+    cargo ndk -t arm64-v8a -t x86_64 -p 33 -o android/src/main/jniLibs build --release --lib
+
+    # Install Gradle 8.10.2 and publish AAR to JitPack's Maven local repo
+    curl -fsSL https://services.gradle.org/distributions/gradle-8.10.2-bin.zip -o /tmp/gradle.zip
+    unzip -q /tmp/gradle.zip -d /tmp
+    /tmp/gradle-8.10.2/bin/gradle :android:publishReleasePublicationToMavenLocal -PVERSION_NAME="${RAW_VER}" --no-daemon
