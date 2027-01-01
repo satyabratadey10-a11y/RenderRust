@@ -34,7 +34,7 @@ ffprobe -v error -show_entries stream=codec_name,profile,pix_fmt,width,height,nb
 ```bash
 rustup target add aarch64-linux-android x86_64-linux-android
 cargo install cargo-ndk
-cargo ndk -t arm64-v8a -t x86_64 -p 33 -o android/src/main/jniLibs build --release --lib
+cargo ndk -t arm64-v8a -t x86_64 --platform 33 -o android/src/main/jniLibs build --release --lib
 gradle :android:assembleRelease --no-daemon
 ```
 

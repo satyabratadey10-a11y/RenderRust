@@ -49,6 +49,8 @@ jobs:
           yes | "${SDKMANAGER}" --licenses > /dev/null || true
           "${SDKMANAGER}" "platform-tools" "platforms;android-35" "build-tools;35.0.0" "ndk;27.2.12479018" "cmake;3.22.1"
           echo "ANDROID_NDK_HOME=${SDK_ROOT}/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK_ROOT=${SDK_ROOT}/ndk/27.2.12479018" >> "$GITHUB_ENV"
+          echo "ANDROID_NDK=${SDK_ROOT}/ndk/27.2.12479018" >> "$GITHUB_ENV"
 
       - name: Set up Rust toolchain with Android targets
         uses: dtolnay/rust-toolchain@stable
@@ -65,7 +67,7 @@ jobs:
           cargo ndk \
             -t arm64-v8a \
             -t x86_64 \
-            -p 33 \
+            --platform 33 \
             -o android/src/main/jniLibs \
             build --release --lib
           ls -lh android/src/main/jniLibs/arm64-v8a/
