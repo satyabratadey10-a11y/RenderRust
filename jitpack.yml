@@ -8,7 +8,7 @@ env:
 install:
   - |
     set -euo pipefail
-    RAW_VER="${VERSION:-0.1.0}"
+    RAW_VER="${VERSION:-0.2.0}"
     CLEAN_VER="${RAW_VER#v}"
     echo "Publishing ${GROUP_ID}:${ARTIFACT_ID}:${RAW_VER} (clean=${CLEAN_VER})"
 

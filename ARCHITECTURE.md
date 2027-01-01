@@ -10,11 +10,15 @@ RGBA8888 (optional) ─► Fixed-point BT.709 YUV420p ─► GOP Splitter (std::
                               GOP Worker 0           GOP Worker 1           GOP Worker N
                            (I_16x16 / P_Skip /     (reusable buffers,     (zero shared locks,
                             P_L0_16x16 / I_PCM)     exact recon loop)      bit-exact EPB NAL)
-                                    │                      │                      │
                                     └──────────────────────┼──────────────────────┘
                                                            ▼
-                                            Faststart ISO BMFF MP4 Muxer
-                                       (ftyp → moov [avcC + BT.709 colr] → mdat)
+WAV Tracks ─► Multi-track Mixer (src/audio.rs) ─► AAC-LC Encoder (src/aac.rs)
+   │          (resample, pan, fade, limiter)      (512-pt FFT MDCT, HCB_ESC)
+   ▼                                                       │
+AudioTrack Preview                                         ▼
+(Android 13+)                         Interleaved Faststart ISO BMFF MP4 Muxer
+                                      (ftyp → moov [avcC + colr + mp4a/esds/edts] → mdat)
+                                      (also supports zero-reencode H.264 remux from MP4)
 ```
 
 ## Key Design Decisions
@@ -34,10 +38,15 @@ RGBA8888 (optional) ─► Fixed-point BT.709 YUV420p ─► GOP Splitter (std::
    - Each worker thread owns one reusable `GopEncoder` (`recon`, `ref_frame`, `nz_*`, `mv_*`, `mb_ref`, `BitWriter`).
    - GOPs are completely independent (each begins with an IDR frame), enabling near-linear multi-core scaling with zero lock contention and instant seeking via `stss`.
 
-4. **Faststart MP4 Container (`src/mp4.rs`)**
-   - Writes `ftyp` (`isom`, `iso2`, `avc1`, `mp41`) and `moov` (with `avc1`/`avcC`, BT.709 `colr` `nclx` box, `stts`, `stss`, `stsc`, `stsz`, `stco`) **before** `mdat`.
-   - Computes exact `mdat` data offset once `moov` is built and patches `stco` chunk offsets in place.
+4. **Multi-Track Audio Mixer & Pure-Rust AAC-LC Encoder (`src/audio.rs`, `src/aac.rs`)**
+   - Supports 8/16/24/32-bit PCM, IEEE float, and extensible WAV inputs with automatic linear resampling, mono↔stereo conversion, timeline delay, trim, volume/dB, linear fade in/out, equal-power stereo pan, looping, mute/solo, and soft-knee `tanh` limiting.
+   - Encodes ISO/IEC 14496-3 **AAC-LC (`mp4a`, objectType 2)** using an exact 512-point radix-2 FFT MDCT (`2^26` amplitude alignment with FFmpeg/ISO float dequant+IMDCT), complete Table A.12 Codebook 11 (`HCB_ESC`), mono (`ID_SCE`) and stereo (`ID_CPE`, `common_window=1`), and optional 7-byte ADTS framing.
 
-5. **Android 13+ Native Bridge**
+5. **Interleaved Faststart MP4 Container & Zero-Reencode Remuxer (`src/mp4.rs`)**
+   - Writes `ftyp` (`isom`, `iso2`, `avc1`, `mp41`) and `moov` (video `avc1`/`avcC` + BT.709 `colr`, optional audio `mp4a`/`esds` + `edts`/`elst` 1024-sample priming edit list) **before** `mdat`.
+   - Interleaves audio and video chunks chronologically inside `mdat` and patches `stco` offsets in place.
+   - `extract_avc_video_track` + `remux_mp4_with_audio` parse `stco`/`co64`, `stsc`, `stsz`, `stts`, and `stss` to copy compressed H.264 packets untouched while adding/replacing mixed AAC-LC audio.
+
+6. **Android 13+ Native Bridge**
    - `src/lib.rs` exports a C-ABI (`include/render_rust.h`) wrapped by `android/src/main/cpp/render_rust_jni.c`.
-   - `src/android_mediacodec.rs` links directly against `libmediandk.so` when compiled for `target_os = "android"`, while `RenderRust.kt` exposes `Engine.HARDWARE_MEDIACODEC` with automatic fallback to `Engine.RUST_SW`.
+   - `src/android_mediacodec.rs` links directly against `libmediandk.so` when compiled for `target_os = "android"`, while `RenderRust.kt` exposes `Engine.HARDWARE_MEDIACODEC` (with automatic fallback to `Engine.RUST_SW`) alongside `RenderRustAudioPlayer.kt` (`AudioTrack` streaming preview).

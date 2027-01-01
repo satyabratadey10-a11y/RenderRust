@@ -25,7 +25,7 @@ android {
 }
 
 dependencies {
-    implementation("com.github.satyabratadey10-a11y:RenderRust:v0.1.0")
+    implementation("com.github.satyabratadey10-a11y:RenderRust:v0.2.0")
 }
 ```
 
@@ -74,7 +74,16 @@ suspend fun exportMp4(yuvFrames: ByteArray, outFile: File): Result<File> =
 - **`encodeYuv420p`**: Tightly-packed planar `YUV420p` (`I420`), `width * height * 3 / 2` bytes per frame (`width` and `height` must be even and `>= 16`).
 - **`encodeRgba`**: Tightly-packed `RGBA8888`, `width * height * 4` bytes per frame. Converted internally using fixed-point **BT.709 limited-range** coefficients.
 
-## 5. R8 / ProGuard & ABIs
+## 5. Audio Mixing, AAC-LC Remuxing & Live Playback
+
+- **`RenderRust.mixAudioToWav(tracks, outWavFile, audioOptions)`**: Mixes multiple WAV tracks (delay, trim, volume, fade in/out, stereo pan, loop, mute/solo, resampling, soft-knee limiter) into 16-bit PCM WAV.
+- **`RenderRust.muxAudioIntoMp4(videoMp4, audioTracks, outMp4File, audioOptions)`**: Zero-reencode H.264 video copy + mixed AAC-LC audio mux into a faststart `.mp4`.
+- **`RenderRust.encodeYuv420pWithAudio(yuvData, audioTracks, outFile, options, audioOptions)`**: Single-pass video encode + audio mix & AAC-LC mux.
+- **`RenderRustAudioPlayer`**: Wraps Android `AudioTrack` for real-time preview (`loadTracks`, `loadWav`, `play(loop)`, `pause`, `stop`, `seekTo`, `setVolume`, `durationMs`, `positionMs`, `release`). Always call `release()` when leaving the screen.
+
+See [AUDIO.md](AUDIO.md) for full Kotlin snippets and verified FFmpeg 8.1.4 metrics.
+
+## 6. R8 / ProGuard & ABIs
 
 - **Bundled ABIs**: `arm64-v8a` (physical Android 13+ phones/tablets) and `x86_64` (Android Studio emulators).
 - **R8/ProGuard**: `consumer-rules.pro` is automatically packaged inside the `.aar` and keeps `com.renderrust.RenderRust` and all JNI signatures intact.

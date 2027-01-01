@@ -27,8 +27,8 @@ jobs:
             TAG="${GITHUB_REF_NAME}"
             CLEAN="${TAG#v}"
           else
-            CLEAN="0.1.0-dev-${GITHUB_SHA::7}"
-            TAG="v0.1.0-dev"
+            CLEAN="0.2.0-dev-${GITHUB_SHA::7}"
+            TAG="v0.2.0-dev"
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${CLEAN}" >> "$GITHUB_OUTPUT"

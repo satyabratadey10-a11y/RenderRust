@@ -5,7 +5,7 @@
 [![JitPack](https://jitpack.io/v/satyabratadey10-a11y/RenderRust.svg)](https://jitpack.io/#satyabratadey10-a11y/RenderRust)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-**RenderRust** is a zero-dependency, GOP-parallel **pure-Rust H.264 (AVC Constrained Baseline) → faststart `.mp4`** video renderer designed for **Android 13+ (API 33+)**, with an optional hardware **`MediaCodec`** fast path and automatic software fallback.
+**RenderRust** is a zero-dependency, GOP-parallel **pure-Rust H.264 (AVC Constrained Baseline) + AAC-LC (`mp4a`) audio mixer, muxer, zero-reencode remuxer & faststart `.mp4`** renderer designed for **Android 13+ (API 33+)**, with an optional hardware **`MediaCodec`** fast path, real-time `AudioTrack` preview player, and automatic software fallback.
 
 ---
 
@@ -31,7 +31,7 @@ dependencyResolutionManagement {
 
 ```kotlin
 dependencies {
-    implementation("com.github.satyabratadey10-a11y:RenderRust:v0.1.0")
+    implementation("com.github.satyabratadey10-a11y:RenderRust:v0.2.0")
 }
 ```
 
@@ -43,6 +43,7 @@ Requirements: `minSdk = 33` (Android 13+), ABIs: `arm64-v8a` and `x86_64`.
 
 ```kotlin
 import com.renderrust.RenderRust
+import com.renderrust.RenderRustAudioPlayer
 import java.io.File
 
 // 1. Encode tightly-packed YUV420p frames using pure-Rust GOP-parallel H.264
@@ -73,21 +74,36 @@ val hwResult = RenderRust.encodeYuv420p(
     ),
 )
 
-// 3. Or encode RGBA8888 frames directly (built-in fixed-point BT.709 conversion)
-val rgbaResult = RenderRust.encodeRgba(
-    rgbaData = rgbaFrames,
-    outFile = File(context.cacheDir, "output_rgba.mp4"),
-    options = RenderRust.Options(width = 1280, height = 720, fps = 30, preset = RenderRust.Preset.QUALITY),
+// 3. Multi-track audio mixing, real-time preview, zero-reencode remux & A/V export
+val tracks = listOf(
+    RenderRust.AudioTrackConfig(File(context.filesDir, "bgm.wav"), volume = 0.6f, fadeInMs = 200, loop = true),
+    RenderRust.AudioTrackConfig(File(context.filesDir, "vo.wav"), startMs = 300, pan = 0.1f),
+)
+val audioOpts = RenderRust.AudioMixOptions(sampleRate = 48_000, channels = 2, audioBitrateBps = 192_000)
+
+val player = RenderRustAudioPlayer()
+player.loadTracks(tracks, File(context.cacheDir, "preview.wav"), audioOpts)
+player.play(loop = true)
+
+RenderRust.muxAudioIntoMp4(
+    videoMp4 = File(context.cacheDir, "output_hw.mp4"),
+    audioTracks = tracks,
+    outMp4File = File(context.cacheDir, "final_av.mp4"),
+    audioOptions = audioOpts,
 )
 ```
+
+See [AUDIO.md](AUDIO.md) for single-pass `encodeYuv420pWithAudio`, `mixAudioToWav`, and full track filter options.
 
 ---
 
 ## Key Features
 
-- **100% standards-compliant `.mp4` (`avc1`/`avcC` + BT.709 `colr`)**: Faststart layout (`moov` before `mdat`) verified error-free by **FFmpeg 8.1.4** (`ffprobe` + decode).
-- **Zero external Rust dependencies**: Pure safe Rust encoder (`I_16x16` DC/V/H/Plane, per-4×4-quadrant chroma DC per H.264 §8.3.4.1, exact `mb_ref` MV prediction per §8.4.1.3.1, `P_Skip`, `P_L0_16x16` diamond ME, integer 4×4 DCT + Hadamard DC, exact CAVLC).
-- **True Lossless Mode (`Preset.LOSSLESS`)**: `I_PCM` macroblocks delivering **∞ dB PSNR** and **1.0000 SSIM**.
+- **100% standards-compliant `.mp4` (`avc1`/`avcC` + BT.709 `colr` + `mp4a`/`esds` + `edts`/`elst`)**: Interleaved faststart layout (`moov` before `mdat`) verified zero-error & zero-warning by **FFmpeg 8.1.4**.
+- **Pure-Rust Multi-Track Audio Mixer (`src/audio.rs`)**: WAV reader (8/16/24/32-bit PCM, IEEE float, extensible), delay, trim, volume/dB, equal-power stereo pan, fade in/out, loop, mute/solo, resampling, channel conversion, and soft-knee `tanh` limiter.
+- **Pure-Rust AAC-LC Encoder & Zero-Reencode Remuxer (`src/aac.rs`, `src/mp4.rs`)**: Exact 512-pt FFT MDCT, Table A.12 Codebook 11, **0-sample A/V sync lag**, **43.3 dB SNR** / `0.999977` correlation, and bit-identical H.264 video copy remuxing (`~23 ms`).
+- **Android 13+ Live Audio Preview (`RenderRustAudioPlayer.kt`)**: Low-latency `AudioTrack` playback with seek, loop, pause/stop, and volume control.
+- **Zero external Rust dependencies**: Pure safe Rust H.264 encoder (`I_16x16` DC/V/H/Plane, per-4×4-quadrant chroma DC per §8.3.4.1, exact `mb_ref` MV prediction per §8.4.1.3.1, `P_Skip`, `P_L0_16x16` diamond ME, exact CAVLC) + `Preset.LOSSLESS` (`I_PCM`, **∞ dB PSNR**, **1.0000 SSIM**).
 - **Automated `.aar` Releases**: Every push compiles `arm64-v8a` & `x86_64` `.so` libraries (API 33+) and assembles `RenderRust.aar` in GitHub Actions. Tagging `v*.*.*` publishes a GitHub Release that **JitPack** serves immediately.
 
 ---
@@ -106,7 +122,9 @@ val rgbaResult = RenderRust.encodeRgba(
 | 1080p | FFmpeg 8.1.4 `libopenh264` (6M) | 1461.5 | 41.1 | 3.08× | 37.48 dB | 0.9191 | 1.42 |
 | 1080p | FFmpeg 8.1.4 `libx264` medium | 4504.6 | 13.3 | 1.00× | 42.52 dB | 0.9605 | 2.75 |
 
-See [BENCHMARKS.md](BENCHMARKS.md) for full results (including **Blood 0.0.30** comparison and honest compression/speed trade-offs).
+**Audio (v0.2.0, verified against FFmpeg 8.1.4):** 2-track 44.1k+48k mix in **6.75 ms**, zero-reencode stereo AAC-LC remux in **23.13 ms** (**0-sample lag**, `corr=0.999977`, **43.32 dB SNR**, bit-identical video MD5), and full 720p60 A/V render in **832.2 ms** (**72.1 fps**).
+
+See [BENCHMARKS.md](BENCHMARKS.md) for full video benchmark results (including **Blood 0.0.30** comparison) and [AUDIO.md](AUDIO.md) for audio verification metrics.
 
 ---
 
@@ -116,13 +134,16 @@ See [BENCHMARKS.md](BENCHMARKS.md) for full results (including **Blood 0.0.30** 
 RUSTFLAGS="-C target-cpu=native" cargo build --release
 ./target/release/render-rust gen-input --out input.yuv --width 1280 --height 720 --frames 60
 ./target/release/render-rust encode --in input.yuv --out out.mp4 --width 1280 --height 720 --fps 30 --qp 20 --preset fast
-./target/release/render-rust render --out scene.mp4 --width 1280 --height 720 --frames 60 --fps 30 --qp 20 --preset fast
+./target/release/render-rust render --out scene_av.mp4 --width 1280 --height 720 --frames 60 --fps 30 --qp 20 --preset fast --with-test-audio
+./target/release/render-rust mix --track a.wav:vol=0.7:loop --track b.wav:start=400:fadein=50 --out mixed.wav --audio-rate 48000 --channels 2
+./target/release/render-rust mux --video out.mp4 --track mixed.wav --out out_av.mp4 --audio-rate 48000 --audio-bitrate 192000 --shortest
 ```
 
 ## Documentation
 
-- [SKILL.md](SKILL.md) — AI coding agent instructions for building, releasing, and integrating RenderRust
-- [ANDROID.md](ANDROID.md) — Detailed Android 13+ integration, coroutines, R8, and MediaCodec notes
-- [ARCHITECTURE.md](ARCHITECTURE.md) — H.264 bitstream, CAVLC, GOP parallelism, MP4 faststart, and JNI design
+- [AUDIO.md](AUDIO.md) — Multi-track WAV mixing, AAC-LC encoder, zero-reencode remuxing, and live playback preview
+- [ANDROID.md](ANDROID.md) — Detailed Android 13+ integration, coroutines, audio player, R8, and MediaCodec notes
+- [ARCHITECTURE.md](ARCHITECTURE.md) — H.264/AAC bitstream, CAVLC, GOP parallelism, interleaved MP4 faststart, and JNI design
 - [BENCHMARKS.md](BENCHMARKS.md) — Full reproducible benchmark report vs FFmpeg 8.1.4 & Blood 0.0.30
+- [SKILL.md](SKILL.md) — AI coding agent instructions for building, releasing, and integrating RenderRust
 - [LICENSE](LICENSE) — MIT License
