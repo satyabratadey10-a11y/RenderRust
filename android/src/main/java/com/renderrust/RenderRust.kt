@@ -84,6 +84,7 @@ object RenderRust {
     )
 
     init {
+        System.loadLibrary("render_rust")
         System.loadLibrary("render_rust_jni")
     }
 

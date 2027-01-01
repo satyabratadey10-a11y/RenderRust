@@ -84,7 +84,7 @@ int32_t render_rust_encode_yuv420p_with_wav(
 // Returns 1 if compiled for Android 13+ AMediaCodec hardware support, else 0.
 int32_t render_rust_has_android_mediacodec(void);
 
-// Returns static null-terminated semantic version string (e.g. "0.2.0").
+// Returns static null-terminated semantic version string (e.g. "0.2.1").
 const char* render_rust_version(void);
 
 #ifdef __cplusplus

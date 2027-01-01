@@ -6,7 +6,7 @@ plugins {
 
 val libVersion = (project.findProperty("VERSION_NAME") as? String)
     ?.removePrefix("v")
-    ?: "0.2.0"
+    ?: "0.2.1"
 
 android {
     namespace = "com.renderrust"

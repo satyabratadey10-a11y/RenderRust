@@ -1,6 +1,6 @@
 [package]
 name = "render-rust"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 description = "RenderRust: High-speed pure-Rust GOP-parallel H.264 + AAC-LC audio mixer, remuxer, and faststart MP4 renderer for Android 13+ (API 33+)"
 license = "MIT"

@@ -46,11 +46,11 @@ gradle :android:assembleRelease --no-daemon
 2. Commit and push to `main`.
 3. Create and push a semver tag:
    ```bash
-   git tag v0.2.0
-   git push origin v0.2.0
+   git tag v0.2.1
+   git push origin v0.2.1
    ```
 4. GitHub Actions (`build-aar.yml`) compiles `arm64-v8a` + `x86_64` `.so`, builds `RenderRust.aar`, and uploads it to the GitHub Release.
-5. JitPack automatically serves `implementation("com.github.satyabratadey10-a11y:RenderRust:v0.2.0")` on first request.
+5. JitPack automatically serves `implementation("com.github.satyabratadey10-a11y:RenderRust:v0.2.1")` on first request.
 
 ### 4. H.264 & AAC-LC Spec Invariants (Do NOT break)
 - **Chroma DC intra prediction (§8.3.4.1)** MUST predict each 4×4 sub-block independently when `size == 8`.

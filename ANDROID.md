@@ -25,7 +25,7 @@ android {
 }
 
 dependencies {
-    implementation("com.github.satyabratadey10-a11y:RenderRust:v0.2.0")
+    implementation("com.github.satyabratadey10-a11y:RenderRust:v0.2.1")
 }
 ```
 

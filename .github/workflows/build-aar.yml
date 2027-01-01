@@ -27,8 +27,8 @@ jobs:
             TAG="${GITHUB_REF_NAME}"
             CLEAN="${TAG#v}"
           else
-            CLEAN="0.2.0-dev-${GITHUB_SHA::7}"
-            TAG="v0.2.0-dev"
+            CLEAN="0.2.1-dev-${GITHUB_SHA::7}"
+            TAG="v0.2.1-dev"
           fi
           echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
           echo "version=${CLEAN}" >> "$GITHUB_OUTPUT"
@@ -90,6 +90,40 @@ jobs:
           cp android/src/main/jniLibs/x86_64/librender_rust.so "dist/librender_rust-x86_64.so"
           (cd dist && sha256sum * > SHA256SUMS.txt)
           ls -lh dist/
+
+      - name: Verify ELF SONAME & DT_NEEDED entries in AAR
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/verify_aar && mkdir -p /tmp/verify_aar
+          unzip -q dist/RenderRust.aar -d /tmp/verify_aar
+          READELF="${ANDROID_NDK_HOME}/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-readelf"
+          if [ ! -x "${READELF}" ]; then
+            READELF="$(command -v readelf)"
+          fi
+          for abi in arm64-v8a x86_64; do
+            echo "=== Checking ${abi} ==="
+            RUST_SO="/tmp/verify_aar/jni/${abi}/librender_rust.so"
+            JNI_SO="/tmp/verify_aar/jni/${abi}/librender_rust_jni.so"
+            "${READELF}" -d "${RUST_SO}" | grep -E "SONAME|NEEDED"
+            "${READELF}" -d "${JNI_SO}" | grep -E "SONAME|NEEDED"
+
+            # librender_rust.so must declare SONAME=librender_rust.so
+            "${READELF}" -d "${RUST_SO}" | grep -q "SONAME.*\[librender_rust\.so\]" \
+              || { echo "ERROR: ${RUST_SO} missing DT_SONAME librender_rust.so"; exit 1; }
+
+            # librender_rust_jni.so must depend strictly on librender_rust.so
+            "${READELF}" -d "${JNI_SO}" | grep -q "NEEDED.*\[librender_rust\.so\]" \
+              || { echo "ERROR: ${JNI_SO} missing DT_NEEDED librender_rust.so"; exit 1; }
+
+            # No DT_NEEDED entry may contain a path separator '/'
+            for so in "${RUST_SO}" "${JNI_SO}"; do
+              if "${READELF}" -d "${so}" | grep "NEEDED" | grep -q "/"; then
+                echo "ERROR: ${so} contains an absolute/path DT_NEEDED entry!"
+                exit 1
+              fi
+            done
+          done
+          echo "All ELF SONAME & DT_NEEDED checks passed!"
 
       - name: Upload AAR & native artifacts
         uses: actions/upload-artifact@v4
